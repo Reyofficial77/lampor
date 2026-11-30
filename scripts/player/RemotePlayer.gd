@@ -63,7 +63,11 @@ var _last_played_anim: String = ""
 var _loaded_character_model: String = ""
 var _using_legacy_fbx: bool = false
 var _lod_check_elapsed: float = 0.0
+var _body_mesh: MeshInstance3D = null
+var _grip_bs_right_idx: int = -1
+var _grip_bs_left_idx: int = -1
 const LOOPING_ANIMATIONS: Array[String] = ["idle", "walk", "sprint", "fall", "crouch", "abducted"]
+const HandGripUtil := preload("res://scripts/player/HandGripUtil.gd")
 
 var hand_item_holder: BoneAttachment3D = null
 var hand_prop_pivot: Node3D = null
@@ -202,6 +206,15 @@ func _setup_character_visuals() -> void:
 
 		_apply_player_materials(visual_root)
 		_skeleton = visual_root.find_child("Skeleton3D", true, false) as Skeleton3D
+		_body_mesh = visual_root.find_child("body-mesh", true, false) as MeshInstance3D
+		if _body_mesh == null and _skeleton != null:
+			for child_mi: Node in _skeleton.find_children("*", "MeshInstance3D", true, false):
+				if child_mi is MeshInstance3D and child_mi.name != "head-mesh" and child_mi.name != "Suit_Head":
+					_body_mesh = child_mi as MeshInstance3D
+					break
+		var bs_info: Dictionary = HandGripUtil.ensure_hand_grip_blendshapes(_skeleton, _body_mesh)
+		_grip_bs_right_idx = int(bs_info.get("right_idx", -1))
+		_grip_bs_left_idx = int(bs_info.get("left_idx", -1))
 		_anim_player = visual_root.find_child("AnimationPlayer", true, false) as AnimationPlayer
 		if (_anim_player == null or not _anim_player.has_animation("idle")) and _skeleton != null:
 			if _anim_player != null:
@@ -411,14 +424,14 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	lens_mat.emission_enabled = flashlight_on
 	lens_mat.emission = Color(1.0, 0.94, 0.75)
 	lens_mat.emission_energy_multiplier = 1.6 if flashlight_on else 0.0
-	_attach_suit_cyl(torch_root, "HandheldFlashlightBody", 0.019, 0.015, 0.150, Vector3(0.0, 0.125, -0.028), body_metal_mat)
-	handheld_flashlight_lens = _attach_suit_cyl(torch_root, "HandheldFlashlightLens", 0.021, 0.020, 0.012, Vector3(0.0, 0.204, -0.028), lens_mat)
+	_attach_suit_cyl(torch_root, "HandheldFlashlightBody", 0.019, 0.015, 0.150, Vector3(0.0, 0.095, -0.036), body_metal_mat)
+	handheld_flashlight_lens = _attach_suit_cyl(torch_root, "HandheldFlashlightLens", 0.021, 0.020, 0.012, Vector3(0.0, 0.174, -0.036), lens_mat)
 
 	# 2. Jamu
 	var jamu_root := Node3D.new()
 	jamu_root.name = "Prop_jamu"
-	jamu_root.rotation_degrees = Vector3(-28.0, 0.0, -14.0)
-	jamu_root.position = Vector3(0.004, 0.115, -0.030)
+	jamu_root.rotation_degrees = Vector3(-18.0, 0.0, -10.0)
+	jamu_root.position = Vector3(0.004, 0.088, -0.036)
 	hand_prop_pivot.add_child(jamu_root)
 	hand_item_props["jamu"] = jamu_root
 	_attach_suit_cyl(jamu_root, "JamuGlass", 0.016, 0.022, 0.105, Vector3.ZERO, _make_suit_mat(Color(0.2, 0.65, 0.28), 0.25, 0.1, 0.06))
@@ -427,8 +440,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 3. Minyak Tanah
 	var minyak_root := Node3D.new()
 	minyak_root.name = "Prop_minyak_tanah"
-	minyak_root.rotation_degrees = Vector3(-26.0, 0.0, -12.0)
-	minyak_root.position = Vector3(0.005, 0.118, -0.032)
+	minyak_root.rotation_degrees = Vector3(-16.0, 0.0, -8.0)
+	minyak_root.position = Vector3(0.004, 0.086, -0.042)
 	hand_prop_pivot.add_child(minyak_root)
 	hand_item_props["minyak_tanah"] = minyak_root
 	_attach_suit_box(minyak_root, "CanBody", Vector3(0.056, 0.088, 0.042), Vector3.ZERO, _make_suit_mat(Color(0.28, 0.24, 0.20), 0.5, 0.55))
@@ -438,7 +451,7 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 4. Papan Paku
 	var papan_root := Node3D.new()
 	papan_root.name = "Prop_papan_paku"
-	papan_root.position = Vector3(0.0, 0.125, -0.028)
+	papan_root.position = Vector3(0.0, 0.095, -0.032)
 	hand_prop_pivot.add_child(papan_root)
 	hand_item_props["papan_paku"] = papan_root
 	var wood_mat: StandardMaterial3D = _make_suit_mat(Color(0.45, 0.28, 0.14), 0.88, 0.0, 0.05)
@@ -450,8 +463,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 5. Baterai
 	var bat_root := Node3D.new()
 	bat_root.name = "Prop_baterai"
-	bat_root.rotation_degrees = Vector3(-28.0, 0.0, -12.0)
-	bat_root.position = Vector3(0.0, 0.115, -0.028)
+	bat_root.rotation_degrees = Vector3(-18.0, 0.0, -10.0)
+	bat_root.position = Vector3(0.0, 0.084, -0.036)
 	hand_prop_pivot.add_child(bat_root)
 	hand_item_props["baterai"] = bat_root
 	_attach_suit_cyl(bat_root, "BatBody", 0.016, 0.016, 0.068, Vector3.ZERO, _make_suit_mat(Color(0.14, 0.14, 0.16), 0.4, 0.65))
@@ -460,8 +473,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 6. Energy Drink
 	var drink_root := Node3D.new()
 	drink_root.name = "Prop_energy_drink"
-	drink_root.rotation_degrees = Vector3(-26.0, 0.0, -10.0)
-	drink_root.position = Vector3(0.0, 0.118, -0.026)
+	drink_root.rotation_degrees = Vector3(-18.0, 0.0, -8.0)
+	drink_root.position = Vector3(0.0, 0.086, -0.038)
 	hand_prop_pivot.add_child(drink_root)
 	hand_item_props["energy_drink"] = drink_root
 	var drink_blue: StandardMaterial3D = _make_suit_mat(Color(0.08, 0.44, 0.92), 0.24, 0.85, 0.08)
@@ -474,8 +487,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 7. Kentongan
 	var pemukul_root := Node3D.new()
 	pemukul_root.name = "Prop_kentongan_pemukul"
-	pemukul_root.position = Vector3(0.0, 0.125, -0.025)
-	pemukul_root.rotation_degrees = Vector3(-48.0, 0.0, 28.0)
+	pemukul_root.position = Vector3(0.0, 0.092, -0.034)
+	pemukul_root.rotation_degrees = Vector3(-38.0, 0.0, 24.0)
 	hand_prop_pivot.add_child(pemukul_root)
 	hand_item_props["kentongan"] = pemukul_root
 	_attach_suit_cyl(pemukul_root, "BeaterShaft", 0.011, 0.010, 0.22, Vector3(0.0, 0.06, 0.0), _make_suit_mat(Color(0.45, 0.25, 0.11), 0.76, 0.04, 0.05))
@@ -484,8 +497,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	if left_hand_prop_pivot:
 		var kentongan_root := Node3D.new()
 		kentongan_root.name = "Prop_kentongan_body"
-		kentongan_root.position = Vector3(0.0, 0.120, -0.028)
-		kentongan_root.rotation_degrees = Vector3(-68.0, 12.0, -8.0)
+		kentongan_root.position = Vector3(0.0, 0.088, -0.046)
+		kentongan_root.rotation_degrees = Vector3(-62.0, 12.0, -8.0)
 		left_hand_prop_pivot.add_child(kentongan_root)
 		left_hand_item_props["kentongan"] = kentongan_root
 		_attach_suit_cyl(kentongan_root, "Body", 0.044, 0.048, 0.24, Vector3(0.0, 0.04, 0.0), _make_suit_mat(Color(0.60, 0.41, 0.17), 0.75, 0.02, 0.06))
@@ -677,6 +690,7 @@ func _apply_remote_hand_override() -> void:
 
 	var grip_r: float = clampf(_remote_grip_blend, 0.0, 1.0)
 	var grip_l: float = clampf(_remote_left_grip_blend, 0.0, 1.0)
+	HandGripUtil.apply_grip_blendshapes(_body_mesh, _grip_bs_right_idx, _grip_bs_left_idx, grip_r, grip_l)
 	var curl_r: float = lerpf(14.0, 56.0, grip_r)
 	var curl_l: float = lerpf(14.0, 56.0, grip_l)
 	var finger_names: Array[String] = ["Index", "Middle", "Ring", "Pinky"]

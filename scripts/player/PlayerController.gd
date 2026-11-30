@@ -120,10 +120,16 @@ var in_cutscene: bool = false
 var current_anim_name: String = ""
 var action_anim_timer: float = 0.0
 var action_anim_duration: float = 0.45
+var action_anim_name: String = ""
+var _using_item_id: String = ""
+var model_body_mesh: MeshInstance3D = null
+var _grip_bs_right_idx: int = -1
+var _grip_bs_left_idx: int = -1
 var idle_arm_time: float = 0.0
 var move_blend: float = 0.0
 var sprint_blend: float = 0.0
 const PLAYER_MODEL_FPP_POS: Vector3 = Vector3(0.0, 0.0, 0.19)
+const HandGripUtil := preload("res://scripts/player/HandGripUtil.gd")
 
 const BONE_ALIASES: Dictionary = {
 	"Hips": ["hip", "Hips"],
@@ -311,11 +317,27 @@ func _perform_interact_or_use() -> void:
 	if is_hiding:
 		_request_exit_hiding()
 		return
+	var pre_item: Dictionary = inventory_system.get_equipped_item() if inventory_system else {}
+	var pre_item_id: String = str(pre_item.get("id", ""))
+	var pre_item_qty: int = int(pre_item.get("qty", 0))
+	var pre_oil_qty: int = inventory_system.get_item_quantity("minyak_tanah") if inventory_system else 0
+	var pre_plank_qty: int = inventory_system.get_item_quantity("papan_paku") if inventory_system else 0
 	var interacted: bool = false
 	if interaction_ray:
 		interacted = interaction_ray.trigger_interaction(self)
 	if interacted:
-		trigger_action_animation("interact-right", 0.45)
+		var post_item: Dictionary = inventory_system.get_equipped_item() if inventory_system else {}
+		var post_item_id: String = str(post_item.get("id", ""))
+		var post_item_qty: int = int(post_item.get("qty", 0))
+		var used_interact_item: String = ""
+		if inventory_system:
+			if inventory_system.get_item_quantity("minyak_tanah") < pre_oil_qty:
+				used_interact_item = "minyak_tanah"
+			elif inventory_system.get_item_quantity("papan_paku") < pre_plank_qty:
+				used_interact_item = "papan_paku"
+			elif pre_item_id != "" and (post_item_id != pre_item_id or post_item_qty < pre_item_qty):
+				used_interact_item = pre_item_id
+		trigger_action_animation("interact-right", 0.55 if used_interact_item != "" else 0.45, used_interact_item)
 	else:
 		if not _try_use_equipped_item():
 			trigger_action_animation("interact-right", 0.42)
@@ -552,6 +574,9 @@ func _on_item_equipped(_slot_index: int, item_data: Dictionary) -> void:
 func _apply_equipped_item(item_data: Dictionary, instant: bool = false) -> void:
 	var next_id: String = str(item_data.get("id", ""))
 	if instant or not is_inside_tree():
+		_using_item_id = ""
+		action_anim_name = ""
+		action_anim_timer = 0.0
 		equipped_item_id = next_id
 		visual_equipped_item_id = next_id
 		_equip_prev_item_id = next_id
@@ -563,6 +588,21 @@ func _apply_equipped_item(item_data: Dictionary, instant: bool = false) -> void:
 		_left_equip_blend = 1.0 if next_id == "kentongan" else 0.0
 		_hand_grip_blend = 1.0 if next_id != "" else 0.0
 		_left_grip_blend = 1.0 if next_id == "kentongan" else 0.0
+		_sync_hand_prop_visibility()
+		_sync_flashlight_state(true)
+		if interaction_ray:
+			interaction_ray._update_prompt()
+		return
+
+	if action_anim_timer > 0.0 and _using_item_id != "":
+		equipped_item_id = next_id
+		visual_equipped_item_id = _using_item_id
+		_equip_switch_progress = 1.0
+		equip_anim_phase = "holding"
+		_item_hold_blend = 1.0
+		_left_equip_blend = 1.0 if _using_item_id == "kentongan" else 0.0
+		_hand_grip_blend = 1.0
+		_left_grip_blend = 1.0 if _using_item_id == "kentongan" else 0.0
 		_sync_hand_prop_visibility()
 		_sync_flashlight_state(true)
 		if interaction_ray:
@@ -595,7 +635,7 @@ func _apply_equipped_item(item_data: Dictionary, instant: bool = false) -> void:
 		interaction_ray._update_prompt()
 
 func _sync_hand_prop_visibility() -> void:
-	var shown_id: String = visual_equipped_item_id
+	var shown_id: String = _using_item_id if (_using_item_id != "" and action_anim_timer > 0.0) else visual_equipped_item_id
 	var show_prop: bool = not in_cutscene and not is_caught and not is_hiding and shown_id != ""
 	for prop_id: String in hand_item_props.keys():
 		var prop_node: Node3D = hand_item_props[prop_id] as Node3D
@@ -708,7 +748,7 @@ func _try_use_equipped_item() -> bool:
 		current_stamina = max_stamina
 		SignalBus.player_stamina_changed.emit(current_stamina, max_stamina)
 		inventory_system.consume_equipped_item()
-		trigger_action_animation("pick-up", 0.5)
+		trigger_action_animation("drink", 0.65, "jamu")
 		AudioManager.play_sound("item_pickup", -4.0, 0.8)
 		SignalBus.item_used.emit(item)
 		if was_shaken:
@@ -728,7 +768,7 @@ func _try_use_equipped_item() -> bool:
 		_empty_battery_warned = false
 		SignalBus.flashlight_battery_changed.emit(flashlight_battery, 100.0)
 		inventory_system.consume_equipped_item()
-		trigger_action_animation("pick-up", 0.5)
+		trigger_action_animation("interact-right", 0.55, "baterai")
 		AudioManager.play_sound("item_pickup", -4.0, 0.8)
 		SignalBus.item_used.emit(item)
 		if interaction_ray:
@@ -752,7 +792,7 @@ func _try_use_equipped_item() -> bool:
 		current_stamina = max_stamina
 		SignalBus.player_stamina_changed.emit(current_stamina, max_stamina)
 		inventory_system.consume_equipped_item()
-		trigger_action_animation("drink", 0.65)
+		trigger_action_animation("drink", 0.65, "energy_drink")
 		AudioManager.play_sound("energy_drink", 1.0)
 		SignalBus.dialog_requested.emit(LocScript.pick(
 			"Energy Drink diminum! Stamina penuh 100% selama 3 detik!",
@@ -791,7 +831,7 @@ func _try_use_equipped_item() -> bool:
 			return true
 		kentongan_cooldown = KENTONGAN_COOLDOWN
 		inventory_system.consume_equipped_item()
-		trigger_action_animation("kentongan_hit", 0.55)
+		trigger_action_animation("kentongan_hit", 0.55, "kentongan")
 		AudioManager.play_sound("kentongan", 2.0)
 		var repel_secs: float = 5.0 * GameManager.get_fate_modifier("lampor_repel_mult", 1.0)
 		if is_equal_approx(repel_secs, 5.0):
@@ -880,6 +920,15 @@ func _setup_player_model() -> void:
 		model_anim_player.mixer_applied.connect(_apply_fpp_hand_override)
 
 	if player_skeleton:
+		model_body_mesh = player_model.find_child("body-mesh", true, false) as MeshInstance3D
+		if model_body_mesh == null:
+			for child_mi: Node in player_skeleton.find_children("*", "MeshInstance3D", true, false):
+				if child_mi != model_head_mesh and child_mi is MeshInstance3D:
+					model_body_mesh = child_mi as MeshInstance3D
+					break
+		var bs_info: Dictionary = HandGripUtil.ensure_hand_grip_blendshapes(player_skeleton, model_body_mesh)
+		_grip_bs_right_idx = int(bs_info.get("right_idx", -1))
+		_grip_bs_left_idx = int(bs_info.get("left_idx", -1))
 		_build_hand_item_holder(player_skeleton)
 	_play_player_anim("idle", 0.0, 1.0)
 	if model_anim_player:
@@ -1419,7 +1468,7 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	torch_body.mesh = cyl
 	torch_body.material_override = body_metal_mat
 	torch_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	torch_body.position = Vector3(0.0, 0.125, -0.028)
+	torch_body.position = Vector3(0.0, 0.095, -0.036)
 	torch_root.add_child(torch_body)
 
 	handheld_flashlight_lens = MeshInstance3D.new()
@@ -1431,14 +1480,14 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	handheld_flashlight_lens.mesh = lens_cyl
 	handheld_flashlight_lens.material_override = lens_mat
 	handheld_flashlight_lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	handheld_flashlight_lens.position = Vector3(0.0, 0.204, -0.028)
+	handheld_flashlight_lens.position = Vector3(0.0, 0.174, -0.036)
 	torch_root.add_child(handheld_flashlight_lens)
 
 	# 2. Jamu Tolak Bala
 	var jamu_root := Node3D.new()
 	jamu_root.name = "Prop_jamu"
-	jamu_root.rotation_degrees = Vector3(-28.0, 0.0, -14.0)
-	jamu_root.position = Vector3(0.004, 0.115, -0.030)
+	jamu_root.rotation_degrees = Vector3(-18.0, 0.0, -10.0)
+	jamu_root.position = Vector3(0.004, 0.088, -0.036)
 	hand_prop_pivot.add_child(jamu_root)
 	hand_item_props["jamu"] = jamu_root
 
@@ -1464,8 +1513,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 3. Minyak Tanah & Korek
 	var minyak_root := Node3D.new()
 	minyak_root.name = "Prop_minyak_tanah"
-	minyak_root.rotation_degrees = Vector3(-26.0, 0.0, -12.0)
-	minyak_root.position = Vector3(0.005, 0.118, -0.032)
+	minyak_root.rotation_degrees = Vector3(-16.0, 0.0, -8.0)
+	minyak_root.position = Vector3(0.004, 0.086, -0.042)
 	hand_prop_pivot.add_child(minyak_root)
 	hand_item_props["minyak_tanah"] = minyak_root
 
@@ -1476,7 +1525,7 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 4. Papan & Paku
 	var papan_root := Node3D.new()
 	papan_root.name = "Prop_papan_paku"
-	papan_root.position = Vector3(0.0, 0.125, -0.028)
+	papan_root.position = Vector3(0.0, 0.095, -0.032)
 	hand_prop_pivot.add_child(papan_root)
 	hand_item_props["papan_paku"] = papan_root
 
@@ -1489,8 +1538,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 5. Baterai
 	var bat_root := Node3D.new()
 	bat_root.name = "Prop_baterai"
-	bat_root.rotation_degrees = Vector3(-28.0, 0.0, -12.0)
-	bat_root.position = Vector3(0.0, 0.115, -0.028)
+	bat_root.rotation_degrees = Vector3(-18.0, 0.0, -10.0)
+	bat_root.position = Vector3(0.0, 0.084, -0.036)
 	hand_prop_pivot.add_child(bat_root)
 	hand_item_props["baterai"] = bat_root
 
@@ -1516,8 +1565,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 6. Energy Drink (Kaleng minuman energi aluminium di tangan kanan)
 	var drink_root := Node3D.new()
 	drink_root.name = "Prop_energy_drink"
-	drink_root.rotation_degrees = Vector3(-26.0, 0.0, -10.0)
-	drink_root.position = Vector3(0.0, 0.118, -0.026)
+	drink_root.rotation_degrees = Vector3(-18.0, 0.0, -8.0)
+	drink_root.position = Vector3(0.0, 0.086, -0.038)
 	hand_prop_pivot.add_child(drink_root)
 	hand_item_props["energy_drink"] = drink_root
 
@@ -1537,8 +1586,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 7. Kentongan (2 Tangan: kanan = pemukul kayu, kiri = tabung kentongan)
 	var pemukul_root := Node3D.new()
 	pemukul_root.name = "Prop_kentongan_pemukul"
-	pemukul_root.position = Vector3(0.0, 0.125, -0.025)
-	pemukul_root.rotation_degrees = Vector3(-48.0, 0.0, 28.0)
+	pemukul_root.position = Vector3(0.0, 0.092, -0.034)
+	pemukul_root.rotation_degrees = Vector3(-38.0, 0.0, 24.0)
 	hand_prop_pivot.add_child(pemukul_root)
 	hand_item_props["kentongan"] = pemukul_root
 
@@ -1550,8 +1599,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	if left_hand_prop_pivot:
 		var kentongan_root := Node3D.new()
 		kentongan_root.name = "Prop_kentongan_body"
-		kentongan_root.position = Vector3(0.0, 0.120, -0.028)
-		kentongan_root.rotation_degrees = Vector3(-68.0, 12.0, -8.0)
+		kentongan_root.position = Vector3(0.0, 0.088, -0.046)
+		kentongan_root.rotation_degrees = Vector3(-62.0, 12.0, -8.0)
 		left_hand_prop_pivot.add_child(kentongan_root)
 		left_hand_item_props["kentongan"] = kentongan_root
 
@@ -1680,7 +1729,7 @@ func _apply_fpp_hand_override() -> void:
 	var item_pitch_offset: float = 0.0
 	var item_drop_offset: float = 0.0
 	var item_yaw_offset: float = 0.0
-	var hold_id: String = visual_equipped_item_id if visual_equipped_item_id != "" else equipped_item_id
+	var hold_id: String = _using_item_id if (_using_item_id != "" and action_anim_timer > 0.0) else (visual_equipped_item_id if visual_equipped_item_id != "" else equipped_item_id)
 	match hold_id:
 		"jamu", "baterai", "energy_drink":
 			item_pitch_offset = 6.0
@@ -1697,19 +1746,23 @@ func _apply_fpp_hand_override() -> void:
 
 	var strike_swing: float = 0.0
 	var drink_lift: float = 0.0
+	var use_tilt: float = 0.0
 	if hold_id == "kentongan" and action_anim_timer > 0.0:
 		var hit_p: float = clampf(1.0 - (action_anim_timer / maxf(0.01, action_anim_duration)), 0.0, 1.0)
 		strike_swing = absf(sin(hit_p * PI * 2.0)) * 28.0
-	elif hold_id == "energy_drink" and action_anim_timer > 0.0:
+	elif hold_id in ["energy_drink", "jamu"] and action_anim_timer > 0.0:
 		var drink_p: float = clampf(1.0 - (action_anim_timer / maxf(0.01, action_anim_duration)), 0.0, 1.0)
 		drink_lift = sin(drink_p * PI) * 26.0
+	elif hold_id in ["baterai", "minyak_tanah", "papan_paku"] and action_anim_timer > 0.0:
+		var use_p: float = clampf(1.0 - (action_anim_timer / maxf(0.01, action_anim_duration)), 0.0, 1.0)
+		use_tilt = sin(use_p * PI) * 20.0
 
 	var item_sprint_drop: float = lerpf(0.0, 8.5, sprint_blend) * move_blend
 	var hold_sh_r := Vector3(-16.0 + shoulder_pump_r * 0.55 + tension * 2.5, -8.0 - sprint_blend * 3.0, 6.0 + sprint_blend * 2.0)
 	var hold_up_r := Vector3(
-		-95.0 - pitch_deg + item_pitch_offset + item_sprint_drop - idle_breath - sway_pitch - sway_lift * 0.55 - drink_lift + (0.0 if (hold_id == "kentongan" or drink_lift > 0.0) else action_nudge * 0.55) + lunge_offset * 0.65 + look_sway.y * 0.9 + fear_tremor * 0.45 + fidget_inspect_tilt * 0.45,
+		-95.0 - pitch_deg + item_pitch_offset + item_sprint_drop - idle_breath - sway_pitch - sway_lift * 0.55 - drink_lift - use_tilt * 0.6 + (0.0 if (hold_id == "kentongan" or drink_lift > 0.0 or use_tilt > 0.0) else action_nudge * 0.55) + lunge_offset * 0.65 + look_sway.y * 0.9 + fear_tremor * 0.45 + fidget_inspect_tilt * 0.45,
 		-54.0 + item_drop_offset - sprint_blend * 5.0 - _move_dir_local_smooth.x * 4.0,
-		28.0 + item_yaw_offset + strike_swing + drink_lift * 0.6 + sway_yaw + sprint_blend * 6.5 + look_sway.x * 1.15 + fidget_roll * 0.5
+		28.0 + item_yaw_offset + strike_swing + drink_lift * 0.6 + use_tilt * 0.35 + sway_yaw + sprint_blend * 6.5 + look_sway.x * 1.15 + fidget_roll * 0.5
 	)
 	var hold_lo_r := Vector3(
 		-20.0 - sway_lift * 0.7 - sprint_blend * 16.0 - drink_lift * 1.2 + (action_nudge * 0.65 if (hold_id != "kentongan" and drink_lift <= 0.0) else (-10.0 if hold_id == "kentongan" else 0.0)) + look_sway.y * 0.5 - fidget_inspect_tilt * 0.65,
@@ -1799,6 +1852,7 @@ func _apply_fpp_hand_override() -> void:
 	var hold_curl: float = 56.0
 	var grip_r: float = clampf(_hand_grip_blend, 0.0, 1.0)
 	var grip_l: float = clampf(_left_grip_blend, 0.0, 1.0)
+	HandGripUtil.apply_grip_blendshapes(model_body_mesh, _grip_bs_right_idx, _grip_bs_left_idx, grip_r, grip_l)
 	var curl_r: float = lerpf(relax_curl, hold_curl, grip_r)
 	var curl_l: float = lerpf(relax_curl, hold_curl, grip_l)
 	var finger_names: Array[String] = ["Index", "Middle", "Ring", "Pinky"]
@@ -1872,8 +1926,22 @@ func pose_abducted_dangle(phase: float) -> void:
 	_set_skeleton_bone_rot("UpperLeg.L", 14.0 - sway_b * 0.8, 0.0, 4.0)
 	_set_skeleton_bone_rot("LowerLeg.L", 18.0 + absf(sway_b) * 0.5, 0.0, 0.0)
 
-func trigger_action_animation(anim_name: String, duration: float = 0.45) -> void:
-	if _equip_switch_progress < 1.0:
+func trigger_action_animation(anim_name: String, duration: float = 0.45, hold_item_id: String = "") -> void:
+	action_anim_name = anim_name
+	action_anim_duration = maxf(0.1, duration)
+	action_anim_timer = action_anim_duration
+	if hold_item_id != "":
+		_using_item_id = hold_item_id
+		visual_equipped_item_id = hold_item_id
+		_equip_switch_progress = 1.0
+		_equip_grab_sfx_played = true
+		equip_anim_phase = "holding"
+		_item_hold_blend = 1.0
+		_left_equip_blend = 1.0 if hold_item_id == "kentongan" else 0.0
+		_hand_grip_blend = 1.0
+		_left_grip_blend = 1.0 if hold_item_id == "kentongan" else 0.0
+		_sync_hand_prop_visibility()
+	elif _equip_switch_progress < 1.0:
 		visual_equipped_item_id = equipped_item_id
 		_equip_switch_progress = 1.0
 		_equip_grab_sfx_played = true
@@ -1885,8 +1953,6 @@ func trigger_action_animation(anim_name: String, duration: float = 0.45) -> void
 		_sync_hand_prop_visibility()
 	if not model_anim_player:
 		return
-	action_anim_duration = maxf(0.1, duration)
-	action_anim_timer = action_anim_duration
 	if model_anim_player.has_animation(anim_name):
 		current_anim_name = anim_name
 		model_anim_player.play(anim_name, 0.08, 1.25)
@@ -1902,7 +1968,7 @@ func _play_player_anim(anim_name: String, custom_blend: float = 0.15, custom_spe
 	current_anim_name = anim_name
 	model_anim_player.play(anim_name, custom_blend, custom_speed)
 
-func _update_player_animation(delta: float, is_moving: bool) -> void:
+func _update_player_animation(_delta: float, is_moving: bool) -> void:
 	if not model_anim_player:
 		return
 	if is_caught:
@@ -1912,10 +1978,8 @@ func _update_player_animation(delta: float, is_moving: bool) -> void:
 		_play_player_anim("crouch", 0.15, 1.0)
 		return
 	if action_anim_timer > 0.0:
-		action_anim_timer = maxf(0.0, action_anim_timer - delta)
-		if model_anim_player.is_playing():
+		if model_anim_player.has_animation(action_anim_name) and action_anim_name != "idle" and model_anim_player.is_playing():
 			return
-		action_anim_timer = 0.0
 	if not is_on_floor():
 		if velocity.y > 0.1:
 			_play_player_anim("jump", 0.1, 1.0)
@@ -1940,6 +2004,25 @@ func _update_fpp_camera_and_arm(delta: float, is_moving: bool) -> void:
 	var target_move: float = 1.0 if (is_on_floor() and is_moving and not is_hiding and not is_caught) else 0.0
 	var target_sprint: float = 1.0 if (target_move > 0.5 and is_sprinting) else 0.0
 	if delta > 0.0:
+		if action_anim_timer > 0.0:
+			action_anim_timer = maxf(0.0, action_anim_timer - delta)
+		if _using_item_id != "" and action_anim_timer <= 0.0:
+			var finished_use_id: String = _using_item_id
+			_using_item_id = ""
+			action_anim_name = ""
+			if visual_equipped_item_id != equipped_item_id:
+				_equip_prev_item_id = finished_use_id
+				_equip_switch_progress = 0.0
+				equip_raise_blend = 0.0
+				_equip_grab_sfx_played = false
+				_idle_fidget_timer = 0.0
+				equip_anim_phase = "reaching_pocket"
+				_equip_switch_duration = 0.52
+				_equip_swap_point = 0.56
+				_equip_grab_end = 0.66
+			_sync_hand_prop_visibility()
+			_sync_flashlight_state(true)
+
 		move_blend = lerpf(move_blend, target_move, minf(1.0, delta * 8.5))
 		sprint_blend = lerpf(sprint_blend, target_sprint, minf(1.0, delta * 7.5))
 		_sprint_momentum = lerpf(_sprint_momentum, target_sprint - sprint_blend, minf(1.0, delta * 6.5))
@@ -1950,43 +2033,54 @@ func _update_fpp_camera_and_arm(delta: float, is_moving: bool) -> void:
 		)
 		_move_dir_local_smooth = _move_dir_local_smooth.lerp(target_local, minf(1.0, delta * 8.0))
 
-		if _equip_switch_progress < 1.0:
-			_equip_switch_progress = minf(1.0, _equip_switch_progress + (delta / maxf(0.05, _equip_switch_duration)))
-			if _equip_switch_progress >= _equip_swap_point and visual_equipped_item_id != equipped_item_id:
-				visual_equipped_item_id = equipped_item_id
-				if not _equip_grab_sfx_played:
-					_equip_grab_sfx_played = true
-					if visual_equipped_item_id != "" and DisplayServer.get_name() != "headless":
-						AudioManager.play_sound("item_pickup", -16.0, 1.28)
-				_sync_hand_prop_visibility()
-		if _equip_switch_progress < _equip_swap_point:
-			equip_anim_phase = "reaching_pocket"
-		elif _equip_switch_progress < _equip_grab_end:
-			equip_anim_phase = "grabbing_pocket"
-		elif _equip_switch_progress < 1.0:
-			equip_anim_phase = "pulling_out"
+		if _using_item_id != "" and action_anim_timer > 0.0:
+			visual_equipped_item_id = _using_item_id
+			_equip_switch_progress = 1.0
+			equip_anim_phase = "holding"
+			equip_raise_blend = 1.0
+			_item_hold_blend = 1.0
+			_left_equip_blend = 1.0 if _using_item_id == "kentongan" else 0.0
+			_hand_grip_blend = 1.0
+			_left_grip_blend = 1.0 if _using_item_id == "kentongan" else 0.0
+			_sync_hand_prop_visibility()
 		else:
-			equip_anim_phase = "holding" if visual_equipped_item_id != "" else "empty"
+			if _equip_switch_progress < 1.0:
+				_equip_switch_progress = minf(1.0, _equip_switch_progress + (delta / maxf(0.05, _equip_switch_duration)))
+				if _equip_switch_progress >= _equip_swap_point and visual_equipped_item_id != equipped_item_id:
+					visual_equipped_item_id = equipped_item_id
+					if not _equip_grab_sfx_played:
+						_equip_grab_sfx_played = true
+						if visual_equipped_item_id != "" and DisplayServer.get_name() != "headless":
+							AudioManager.play_sound("item_pickup", -16.0, 1.28)
+					_sync_hand_prop_visibility()
+			if _equip_switch_progress < _equip_swap_point:
+				equip_anim_phase = "reaching_pocket"
+			elif _equip_switch_progress < _equip_grab_end:
+				equip_anim_phase = "grabbing_pocket"
+			elif _equip_switch_progress < 1.0:
+				equip_anim_phase = "pulling_out"
+			else:
+				equip_anim_phase = "holding" if visual_equipped_item_id != "" else "empty"
 
-		equip_raise_blend = _equip_switch_progress
-		_item_hold_blend = move_toward(_item_hold_blend, 1.0 if visual_equipped_item_id != "" else 0.0, delta * 7.5)
-		_left_equip_blend = move_toward(_left_equip_blend, 1.0 if visual_equipped_item_id == "kentongan" else 0.0, delta * 6.5)
+			equip_raise_blend = _equip_switch_progress
+			_item_hold_blend = move_toward(_item_hold_blend, 1.0 if visual_equipped_item_id != "" else 0.0, delta * 7.5)
+			_left_equip_blend = move_toward(_left_equip_blend, 1.0 if visual_equipped_item_id == "kentongan" else 0.0, delta * 6.5)
 
-		var target_grip_r: float = 0.0
-		var target_grip_l: float = 0.0
-		match equip_anim_phase:
-			"reaching_pocket":
-				target_grip_r = 0.85 if _equip_prev_item_id != "" else 0.10
-				target_grip_l = 0.85 if _equip_prev_item_id == "kentongan" else 0.0
-			"grabbing_pocket":
-				var grab_t: float = clampf((_equip_switch_progress - _equip_swap_point) / maxf(0.01, _equip_grab_end - _equip_swap_point), 0.0, 1.0)
-				target_grip_r = lerpf(0.25, 1.0, grab_t) if visual_equipped_item_id != "" else 0.0
-				target_grip_l = lerpf(0.25, 1.0, grab_t) if visual_equipped_item_id == "kentongan" else 0.0
-			"pulling_out", "holding":
-				target_grip_r = 1.0 if visual_equipped_item_id != "" else 0.0
-				target_grip_l = 1.0 if visual_equipped_item_id == "kentongan" else 0.0
-		_hand_grip_blend = move_toward(_hand_grip_blend, target_grip_r, delta * 12.0)
-		_left_grip_blend = move_toward(_left_grip_blend, target_grip_l, delta * 12.0)
+			var target_grip_r: float = 0.0
+			var target_grip_l: float = 0.0
+			match equip_anim_phase:
+				"reaching_pocket":
+					target_grip_r = 0.85 if _equip_prev_item_id != "" else 0.10
+					target_grip_l = 0.85 if _equip_prev_item_id == "kentongan" else 0.0
+				"grabbing_pocket":
+					var grab_t: float = clampf((_equip_switch_progress - _equip_swap_point) / maxf(0.01, _equip_grab_end - _equip_swap_point), 0.0, 1.0)
+					target_grip_r = lerpf(0.25, 1.0, grab_t) if visual_equipped_item_id != "" else 0.0
+					target_grip_l = lerpf(0.25, 1.0, grab_t) if visual_equipped_item_id == "kentongan" else 0.0
+				"pulling_out", "holding":
+					target_grip_r = 1.0 if visual_equipped_item_id != "" else 0.0
+					target_grip_l = 1.0 if visual_equipped_item_id == "kentongan" else 0.0
+			_hand_grip_blend = move_toward(_hand_grip_blend, target_grip_r, delta * 12.0)
+			_left_grip_blend = move_toward(_left_grip_blend, target_grip_l, delta * 12.0)
 
 		if target_move < 0.1 and not is_hiding and not is_caught and _equip_switch_progress >= 1.0 and action_anim_timer <= 0.0:
 			if _idle_fidget_timer > 0.0:

@@ -1180,6 +1180,87 @@ func _run_checks() -> void:
 		errors.append("GameOverScreen title_label not centered")
 	go.queue_free()
 
+	print("[6b/7] Memeriksa genggaman tangan dan animasi pakai item...")
+	gm.set("current_state", 1)
+	var p_test: CharacterBody3D = (load("res://scenes/player/Player.tscn") as PackedScene).instantiate() as CharacterBody3D
+	root.add_child(p_test)
+	await process_frame
+	await process_frame
+
+	var p_body: MeshInstance3D = p_test.get("model_body_mesh") as MeshInstance3D
+	var p_bs_r: int = int(p_test.get("_grip_bs_right_idx"))
+	var p_bs_l: int = int(p_test.get("_grip_bs_left_idx"))
+	if p_body == null or p_bs_r < 0 or p_bs_l < 0 or p_body.find_blend_shape_by_name("grip_right") < 0 or p_body.find_blend_shape_by_name("grip_left") < 0:
+		errors.append("Player missing hand grip blendshapes (body=%s, right=%d, left=%d)" % [str(p_body), p_bs_r, p_bs_l])
+	else:
+		var mock_lampor_src: GDScript = GDScript.new()
+		mock_lampor_src.source_code = "extends Node3D\nfunc is_repelled() -> bool:\n\treturn false\nfunc repel_from_kentongan(_dur: float) -> bool:\n\treturn true\n"
+		mock_lampor_src.reload()
+		var mock_lampor: Node3D = Node3D.new()
+		mock_lampor.set_script(mock_lampor_src)
+		mock_lampor.add_to_group("lampor")
+		root.add_child(mock_lampor)
+
+		var p_inv: Node = p_test.get("inventory_system")
+		var p_props: Dictionary = p_test.get("hand_item_props") as Dictionary
+		var p_left_props: Dictionary = p_test.get("left_hand_item_props") as Dictionary
+		# Beri 1 item habis pakai (jamu, baterai, energy_drink, kentongan) pada slot terpisah dan uji saat dipakai
+		for item_info: Dictionary in [
+			{"id": "jamu", "name": "Jamu", "type": "consumable", "slot": 1, "sanity": 50.0},
+			{"id": "baterai", "name": "Baterai", "type": "consumable", "slot": 2, "battery": 40.0},
+			{"id": "energy_drink", "name": "Energy Drink", "type": "consumable", "slot": 3},
+			{"id": "kentongan", "name": "Kentongan", "type": "consumable", "slot": 4}
+		]:
+			var use_id: String = str(item_info["id"])
+			if item_info.has("sanity"):
+				var ss: Node = p_test.get("sanity_system")
+				if ss:
+					ss.set("current_sanity", float(item_info["sanity"]))
+			if item_info.has("battery"):
+				p_test.set("flashlight_battery", float(item_info["battery"]))
+			p_test.set("energy_drink_timer", 0.0)
+			p_test.set("energy_drink_cooldown", 0.0)
+			p_test.set("kentongan_cooldown", 0.0)
+			p_test.set("action_anim_timer", 0.0)
+			p_test.set("_using_item_id", "")
+			var slot_idx: int = int(item_info["slot"])
+			var slots_arr: Array = p_inv.get("slots") as Array
+			slots_arr[slot_idx] = {"id": use_id, "name": str(item_info["name"]), "type": "consumable", "qty": 1}
+			p_inv.call("select_slot", slot_idx)
+			p_test.call("_apply_equipped_item", slots_arr[slot_idx], true)
+			p_test.call("_update_fpp_camera_and_arm", 0.016, false)
+			p_test.call("_apply_fpp_hand_override")
+			if float(p_body.get_blend_shape_value(p_bs_r)) < 0.95:
+				errors.append("Holding %s did not curl right hand grip blendshape (got %s)" % [use_id, str(p_body.get_blend_shape_value(p_bs_r))])
+			if use_id == "kentongan" and float(p_body.get_blend_shape_value(p_bs_l)) < 0.95:
+				errors.append("Holding kentongan did not curl left hand grip blendshape (got %s)" % str(p_body.get_blend_shape_value(p_bs_l)))
+			var used_ok: bool = bool(p_test.call("_try_use_equipped_item"))
+			if not used_ok:
+				errors.append("Failed to use equipped item " + use_id)
+			p_test.call("_update_fpp_camera_and_arm", 0.25, false)
+			p_test.call("_apply_fpp_hand_override")
+			var use_prop: Node3D = p_props.get(use_id) as Node3D
+			if str(p_test.get("_using_item_id")) != use_id or str(p_test.get("visual_equipped_item_id")) != use_id:
+				errors.append("Hand released item %s mid-use (using=%s, visual=%s)" % [use_id, str(p_test.get("_using_item_id")), str(p_test.get("visual_equipped_item_id"))])
+			if use_prop == null or not use_prop.visible:
+				errors.append("Prop %s hid prematurely while being used!" % use_id)
+			if use_id == "kentongan":
+				var left_k: Node3D = p_left_props.get("kentongan") as Node3D
+				if left_k == null or not left_k.visible:
+					errors.append("Left kentongan body prop hid prematurely while striking!")
+			if float(p_test.get("_hand_grip_blend")) < 0.99 or float(p_body.get_blend_shape_value(p_bs_r)) < 0.99:
+				errors.append("Hand grip loosened while using %s (blend=%s, bs=%s)" % [use_id, str(p_test.get("_hand_grip_blend")), str(p_body.get_blend_shape_value(p_bs_r))])
+			if use_id == "kentongan" and float(p_body.get_blend_shape_value(p_bs_l)) < 0.99:
+				errors.append("Left hand grip loosened while striking kentongan (bs_l=%s)" % str(p_body.get_blend_shape_value(p_bs_l)))
+			p_test.call("_update_fpp_camera_and_arm", 0.60, false)
+			p_test.call("_apply_fpp_hand_override")
+			if str(p_test.get("_using_item_id")) != "":
+				errors.append("Using state for %s did not clear after action duration" % use_id)
+		mock_lampor.queue_free()
+	p_test.queue_free()
+	await process_frame
+	gm.set("current_state", 0)
+
 	print("[7/7] Selesai dalam %d ms." % (Time.get_ticks_msec() - t0))
 	if errors.is_empty():
 		print("ALL_CHECKS_PASSED")

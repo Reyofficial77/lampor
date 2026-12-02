@@ -1188,11 +1188,89 @@ func _run_checks() -> void:
 	await process_frame
 
 	var p_body: MeshInstance3D = p_test.get("model_body_mesh") as MeshInstance3D
+	var p_skel: Skeleton3D = p_test.get("player_skeleton") as Skeleton3D
 	var p_bs_r: int = int(p_test.get("_grip_bs_right_idx"))
 	var p_bs_l: int = int(p_test.get("_grip_bs_left_idx"))
-	if p_body == null or p_bs_r < 0 or p_bs_l < 0 or p_body.find_blend_shape_by_name("grip_right") < 0 or p_body.find_blend_shape_by_name("grip_left") < 0:
+	if p_body == null or p_skel == null or p_bs_r < 0 or p_bs_l < 0 or p_body.find_blend_shape_by_name("grip_right") < 0 or p_body.find_blend_shape_by_name("grip_left") < 0:
 		errors.append("Player missing hand grip blendshapes (body=%s, right=%d, left=%d)" % [str(p_body), p_bs_r, p_bs_l])
 	else:
+		if p_body.get_surface_override_material(0) == null:
+			errors.append("Player body-mesh lost surface_override_material after blendshape setup")
+		if p_body.skin == null:
+			errors.append("Player body-mesh lost skin after blendshape setup")
+		p_body.set_blend_shape_value(p_bs_r, 1.0)
+		p_body.set_blend_shape_value(p_bs_l, 1.0)
+		var base_arr: Array = p_body.mesh.surface_get_arrays(0)
+		var base_verts: PackedVector3Array = base_arr[Mesh.ARRAY_VERTEX]
+		var base_bones: PackedInt32Array = base_arr[Mesh.ARRAY_BONES]
+		var base_weights: PackedFloat32Array = base_arr[Mesh.ARRAY_WEIGHTS]
+		var baked: ArrayMesh = p_body.bake_mesh_from_current_blend_shape_mix()
+		if baked == null or baked.get_surface_count() == 0:
+			errors.append("Failed to bake body-mesh blend shape mix")
+		else:
+			var baked_verts: PackedVector3Array = baked.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			var hr_idx: int = p_skel.find_bone("Hand.R")
+			var hl_idx: int = p_skel.find_bone("Hand.L")
+			var hr_inv: Transform3D = p_skel.get_bone_global_rest(hr_idx).affine_inverse()
+			var hl_inv: Transform3D = p_skel.get_bone_global_rest(hl_idx).affine_inverse()
+			var stride: int = 4 if base_bones.size() == base_verts.size() * 4 else 8
+			var max_body_drift: float = 0.0
+			var max_hand_disp: float = 0.0
+			var sum_dx_r: float = 0.0
+			var cnt_r: int = 0
+			var sum_dx_l: float = 0.0
+			var cnt_l: int = 0
+			for vi: int in range(base_verts.size()):
+				var w_r: float = 0.0
+				var w_l: float = 0.0
+				for k: int in range(stride):
+					var bi: int = base_bones[vi * stride + k]
+					var bw: float = base_weights[vi * stride + k]
+					if bi == hr_idx:
+						w_r += bw
+					elif bi == hl_idx:
+						w_l += bw
+				var disp: float = base_verts[vi].distance_to(baked_verts[vi])
+				if w_r <= 0.01 and w_l <= 0.01:
+					if disp > max_body_drift:
+						max_body_drift = disp
+				else:
+					if disp > max_hand_disp:
+						max_hand_disp = disp
+				if w_r > 0.35:
+					var vl_r0: Vector3 = hr_inv * base_verts[vi]
+					var vl_r1: Vector3 = hr_inv * baked_verts[vi]
+					if vl_r0.y > 0.11 and vl_r0.z <= 0.035:
+						sum_dx_r += (vl_r1.x - vl_r0.x)
+						cnt_r += 1
+				if w_l > 0.35:
+					var vl_l0: Vector3 = hl_inv * base_verts[vi]
+					var vl_l1: Vector3 = hl_inv * baked_verts[vi]
+					if vl_l0.y > 0.11 and vl_l0.z <= 0.035:
+						sum_dx_l += (vl_l1.x - vl_l0.x)
+						cnt_l += 1
+			if max_body_drift >= 0.0005:
+				errors.append("Body mesh drifted outside hands under grip blendshapes (max_body_drift=%s)" % str(max_body_drift))
+			if max_hand_disp >= 0.115:
+				errors.append("Hand vertex displacement too extreme (max_hand_disp=%s)" % str(max_hand_disp))
+			var avg_dx_r: float = sum_dx_r / float(maxi(1, cnt_r))
+			var avg_dx_l: float = sum_dx_l / float(maxi(1, cnt_l))
+			if cnt_r == 0 or avg_dx_r >= -0.015:
+				errors.append("Right hand fingers did not curl inward toward palm -X (cnt=%d, avg_dx_r=%s)" % [cnt_r, str(avg_dx_r)])
+			if cnt_l == 0 or avg_dx_l <= 0.015:
+				errors.append("Left hand fingers did not curl inward toward palm +X (cnt=%d, avg_dx_l=%s)" % [cnt_l, str(avg_dx_l)])
+
+		var p_props_check: Dictionary = p_test.get("hand_item_props") as Dictionary
+		var prop_fl: Node3D = p_props_check.get("flashlight") as Node3D
+		var prop_jm: Node3D = p_props_check.get("jamu") as Node3D
+		var prop_ed: Node3D = p_props_check.get("energy_drink") as Node3D
+		if prop_fl == null or absf(prop_fl.rotation_degrees.z) <= 40.0:
+			errors.append("Prop_flashlight missing fist-grip cross-palm rotation")
+		if prop_jm == null or absf(prop_jm.rotation_degrees.z) <= 70.0:
+			errors.append("Prop_jamu missing upright fist-grip rotation")
+		if prop_ed == null or absf(prop_ed.rotation_degrees.z) <= 70.0:
+			errors.append("Prop_energy_drink missing upright fist-grip rotation")
+
 		var mock_lampor_src: GDScript = GDScript.new()
 		mock_lampor_src.source_code = "extends Node3D\nfunc is_repelled() -> bool:\n\treturn false\nfunc repel_from_kentongan(_dur: float) -> bool:\n\treturn true\n"
 		mock_lampor_src.reload()
@@ -1260,6 +1338,26 @@ func _run_checks() -> void:
 	p_test.queue_free()
 	await process_frame
 	gm.set("current_state", 0)
+
+	# Cek pembubaran room saat host keluar di client MultiplayerManager
+	mp.set("session_mode", "multiplayer")
+	mp.set("is_online_session", true)
+	mp.set("is_room_owner", false)
+	mp.set("current_room", {"id": "room-disband-test", "status": "playing"})
+	var sb: Node = root.get_node_or_null("/root/SignalBus")
+	var disband_reasons: Array[String] = []
+	var disband_cb := func(r: String) -> void:
+		disband_reasons.append(r)
+	if sb != null:
+		sb.connect("multiplayer_disconnected", disband_cb)
+	mp.call("_handle_room_closed", "host_left")
+	if sb != null and sb.is_connected("multiplayer_disconnected", disband_cb):
+		sb.disconnect("multiplayer_disconnected", disband_cb)
+	if bool(mp.get("is_online_session")) or bool(mp.get("is_room_owner")):
+		errors.append("MultiplayerManager did not reset to singleplayer on _handle_room_closed(host_left)")
+	if disband_reasons.is_empty() or str(disband_reasons[0]).strip_edges().is_empty():
+		errors.append("MultiplayerManager did not emit non-empty disconnect notice on _handle_room_closed(host_left)")
+	mp.call("reset_to_singleplayer")
 
 	print("[7/7] Selesai dalam %d ms." % (Time.get_ticks_msec() - t0))
 	if errors.is_empty():

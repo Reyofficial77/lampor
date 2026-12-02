@@ -48,6 +48,21 @@ func _ready() -> void:
 	voice_chat.voice_chunk_ready.connect(_on_voice_chunk_ready)
 	voice_chat.speaking_state_changed.connect(_on_voice_speaking_state_changed)
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if is_online_session and not _is_leaving:
+			leave_room()
+
+func _handle_room_closed(reason_code: String = "", custom_msg: String = "") -> void:
+	var reason: String = custom_msg.strip_edges()
+	if reason.is_empty():
+		if reason_code == "host_left":
+			reason = LocScript.pick("Host telah keluar dari permainan. Room dibubarkan.", "The host left the game. The room has been disbanded.")
+		else:
+			reason = LocScript.pick("Room sudah ditutup.", "The room has been closed.")
+	reset_to_singleplayer()
+	SignalBus.multiplayer_disconnected.emit(reason)
+
 func _on_account_state_changed() -> void:
 	var am: Variant = _am()
 	if is_online_session and (am == null or not am.can_access_online_modes()) and not _sync_in_flight and not _is_leaving:
@@ -559,7 +574,18 @@ func _sync_tick() -> void:
 
 	var status_code: int = int(res.get("status", 0))
 	if status_code == 401 or status_code == 403 or status_code == 410:
-		var reason: String = str(res.get("message", "")).strip_edges()
+		var err_data: Variant = res.get("data", {})
+		var reason: String = ""
+		var reason_code: String = ""
+		if err_data is Dictionary:
+			var err_dict: Dictionary = err_data as Dictionary
+			reason = str(err_dict.get("error", err_dict.get("message", ""))).strip_edges()
+			reason_code = str(err_dict.get("reason", "")).strip_edges()
+		if reason.is_empty():
+			reason = str(res.get("message", "")).strip_edges()
+		if status_code == 410:
+			_handle_room_closed(reason_code, reason)
+			return
 		if reason.is_empty():
 			reason = LocScript.network_error_label(status_code)
 		reset_to_singleplayer()
@@ -586,10 +612,13 @@ func _sync_tick() -> void:
 	var prev_seq: int = last_event_seq
 
 	_apply_room_response(data, false)
+	var new_status: String = str(current_room.get("status", "")).to_lower()
+	if new_status == "closed":
+		_handle_room_closed(str(world_state.get("closedReason", "")))
+		return
 	GameManager.sync_mp_fate_selection_state()
 	SignalBus.multiplayer_room_updated.emit(current_room, room_players)
 
-	var new_status: String = str(current_room.get("status", "")).to_lower()
 	if prev_status == "lobby" and new_status == "playing":
 		SignalBus.multiplayer_game_started.emit(current_room)
 
@@ -607,6 +636,9 @@ func _sync_tick() -> void:
 			var ev_type: String = str(ev_dict.get("type", ev_dict.get("eventType", "")))
 			var raw_payload: Variant = ev_dict.get("payload", {})
 			var ev_payload: Dictionary = raw_payload if raw_payload is Dictionary else {}
+			if ev_type == "room_closed":
+				_handle_room_closed(str(ev_payload.get("reason", "")))
+				return
 			var sender_name: String = ProfanityFilterScript.censor(str(ev_dict.get("senderUsername", ev_dict.get("senderName", ev_dict.get("username", "")))))
 			if ev_type == "chat":
 				var chat_txt: String = ProfanityFilterScript.censor(str(ev_payload.get("text", "")))

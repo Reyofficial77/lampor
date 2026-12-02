@@ -1449,6 +1449,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 1. Flashlight
 	var torch_root := Node3D.new()
 	torch_root.name = "Prop_flashlight"
+	torch_root.position = Vector3(0.0, 0.068, -0.036)
+	torch_root.rotation_degrees = Vector3(0.0, 0.0, 54.0)
 	hand_prop_pivot.add_child(torch_root)
 	hand_item_props["flashlight"] = torch_root
 
@@ -1468,7 +1470,7 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	torch_body.mesh = cyl
 	torch_body.material_override = body_metal_mat
 	torch_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	torch_body.position = Vector3(0.0, 0.095, -0.036)
+	torch_body.position = Vector3(0.0, 0.020, 0.0)
 	torch_root.add_child(torch_body)
 
 	handheld_flashlight_lens = MeshInstance3D.new()
@@ -1480,14 +1482,14 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	handheld_flashlight_lens.mesh = lens_cyl
 	handheld_flashlight_lens.material_override = lens_mat
 	handheld_flashlight_lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	handheld_flashlight_lens.position = Vector3(0.0, 0.174, -0.036)
+	handheld_flashlight_lens.position = Vector3(0.0, 0.099, 0.0)
 	torch_root.add_child(handheld_flashlight_lens)
 
 	# 2. Jamu Tolak Bala
 	var jamu_root := Node3D.new()
 	jamu_root.name = "Prop_jamu"
-	jamu_root.rotation_degrees = Vector3(-18.0, 0.0, -10.0)
-	jamu_root.position = Vector3(0.004, 0.088, -0.036)
+	jamu_root.rotation_degrees = Vector3(0.0, 0.0, 82.0)
+	jamu_root.position = Vector3(0.0, 0.072, -0.038)
 	hand_prop_pivot.add_child(jamu_root)
 	hand_item_props["jamu"] = jamu_root
 
@@ -1513,8 +1515,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 3. Minyak Tanah & Korek
 	var minyak_root := Node3D.new()
 	minyak_root.name = "Prop_minyak_tanah"
-	minyak_root.rotation_degrees = Vector3(-16.0, 0.0, -8.0)
-	minyak_root.position = Vector3(0.004, 0.086, -0.042)
+	minyak_root.rotation_degrees = Vector3(0.0, 0.0, 82.0)
+	minyak_root.position = Vector3(0.0, 0.074, -0.044)
 	hand_prop_pivot.add_child(minyak_root)
 	hand_item_props["minyak_tanah"] = minyak_root
 
@@ -1525,7 +1527,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 4. Papan & Paku
 	var papan_root := Node3D.new()
 	papan_root.name = "Prop_papan_paku"
-	papan_root.position = Vector3(0.0, 0.095, -0.032)
+	papan_root.rotation_degrees = Vector3(0.0, 0.0, 85.0)
+	papan_root.position = Vector3(0.0, 0.072, -0.034)
 	hand_prop_pivot.add_child(papan_root)
 	hand_item_props["papan_paku"] = papan_root
 
@@ -1538,8 +1541,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 5. Baterai
 	var bat_root := Node3D.new()
 	bat_root.name = "Prop_baterai"
-	bat_root.rotation_degrees = Vector3(-18.0, 0.0, -10.0)
-	bat_root.position = Vector3(0.0, 0.084, -0.036)
+	bat_root.rotation_degrees = Vector3(0.0, 0.0, 84.0)
+	bat_root.position = Vector3(0.0, 0.072, -0.034)
 	hand_prop_pivot.add_child(bat_root)
 	hand_item_props["baterai"] = bat_root
 
@@ -1565,8 +1568,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 6. Energy Drink (Kaleng minuman energi aluminium di tangan kanan)
 	var drink_root := Node3D.new()
 	drink_root.name = "Prop_energy_drink"
-	drink_root.rotation_degrees = Vector3(-18.0, 0.0, -8.0)
-	drink_root.position = Vector3(0.0, 0.086, -0.038)
+	drink_root.rotation_degrees = Vector3(0.0, 0.0, 82.0)
+	drink_root.position = Vector3(0.0, 0.072, -0.040)
 	hand_prop_pivot.add_child(drink_root)
 	hand_item_props["energy_drink"] = drink_root
 
@@ -1586,8 +1589,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 7. Kentongan (2 Tangan: kanan = pemukul kayu, kiri = tabung kentongan)
 	var pemukul_root := Node3D.new()
 	pemukul_root.name = "Prop_kentongan_pemukul"
-	pemukul_root.position = Vector3(0.0, 0.092, -0.034)
-	pemukul_root.rotation_degrees = Vector3(-38.0, 0.0, 24.0)
+	pemukul_root.position = Vector3(0.0, 0.072, -0.034)
+	pemukul_root.rotation_degrees = Vector3(0.0, 0.0, 86.0)
 	hand_prop_pivot.add_child(pemukul_root)
 	hand_item_props["kentongan"] = pemukul_root
 
@@ -1599,8 +1602,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	if left_hand_prop_pivot:
 		var kentongan_root := Node3D.new()
 		kentongan_root.name = "Prop_kentongan_body"
-		kentongan_root.position = Vector3(0.0, 0.088, -0.046)
-		kentongan_root.rotation_degrees = Vector3(-62.0, 12.0, -8.0)
+		kentongan_root.position = Vector3(0.0, 0.076, -0.048)
+		kentongan_root.rotation_degrees = Vector3(0.0, 0.0, -82.0)
 		left_hand_prop_pivot.add_child(kentongan_root)
 		left_hand_item_props["kentongan"] = kentongan_root
 
@@ -1769,10 +1772,12 @@ func _apply_fpp_hand_override() -> void:
 		-10.0,
 		wrist_lag + strike_swing * 0.5 + idle_breath * 0.55 + look_sway.x * 0.8 + fear_tremor * 0.6 + fidget_roll * 0.45
 	)
+	var wrist_yaw_offset: float = 12.0 if hold_id == "flashlight" else -4.0
+	var wrist_roll_offset: float = -16.0 if hold_id == "flashlight" else -10.0
 	var hold_ha_r := Vector3(
 		-4.0 - action_nudge * 0.85 - drink_lift * 1.1 + look_sway.y * 0.35 + wrist_follow_r * 0.3 + fidget_inspect_tilt * 0.5,
-		wrist_follow_r * 0.25,
-		-10.0 + strike_swing * 0.35 + wrist_lag * 0.85 + look_sway.x * 0.55 + fear_tremor + fidget_roll * 0.65
+		wrist_yaw_offset + wrist_follow_r * 0.25,
+		wrist_roll_offset + strike_swing * 0.35 + wrist_lag * 0.85 + look_sway.x * 0.55 + fear_tremor + fidget_roll * 0.65
 	)
 
 	var hb: float = clampf(_item_hold_blend, 0.0, 1.0)
@@ -2143,7 +2148,7 @@ func _update_fpp_camera_and_arm(delta: float, is_moving: bool) -> void:
 	if interaction_ray:
 		interaction_ray.position = Vector3.ZERO
 	if flashlight:
-		flashlight.position = Vector3(0.14 + look_sway.x * 0.002, -0.09 + look_sway.y * 0.002, -0.38)
+		flashlight.position = Vector3(0.14 + look_sway.x * 0.002, -0.09 + look_sway.y * 0.002, -0.52)
 	_sync_hand_prop_visibility()
 
 func get_pocket_anim_state() -> Dictionary:

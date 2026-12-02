@@ -26,7 +26,7 @@ current = true
 fov = 75.0
 
 [node name="Flashlight" type="SpotLight3D" parent="Head/Camera3D"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.14, -0.09, -0.38)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.14, -0.09, -0.52)
 light_color = Color(1, 0.96, 0.82, 1)
 light_energy = 4.5
 shadow_enabled = true

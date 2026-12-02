@@ -40,18 +40,27 @@ static func ensure_hand_grip_blendshapes(skel: Skeleton3D, body_mesh_inst: MeshI
 	dst.add_blend_shape(BLEND_SHAPE_RIGHT)
 	dst.add_blend_shape(BLEND_SHAPE_LEFT)
 
+	var saved_skin: Skin = body_mesh_inst.skin
+	var saved_overrides: Array[Material] = []
+	for surf_ov: int in range(src.get_surface_count()):
+		saved_overrides.append(body_mesh_inst.get_surface_override_material(surf_ov))
+
 	var moved_any: bool = false
 	for surf: int in range(src.get_surface_count()):
 		var arrays: Array = src.surface_get_arrays(surf)
 		if arrays.size() <= Mesh.ARRAY_WEIGHTS:
 			continue
+		var surf_format: int = src.surface_get_format(surf)
+		var compress_flags: int = surf_format & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var norms_var: Variant = arrays[Mesh.ARRAY_NORMAL]
 		var norms: PackedVector3Array = norms_var if norms_var is PackedVector3Array else PackedVector3Array()
+		var tangents_var: Variant = arrays[Mesh.ARRAY_TANGENT]
+		var has_tangents: bool = tangents_var is PackedFloat32Array and (tangents_var as PackedFloat32Array).size() == verts.size() * 4
 		var bones_var: Variant = arrays[Mesh.ARRAY_BONES]
 		var weights_var: Variant = arrays[Mesh.ARRAY_WEIGHTS]
 		if not (bones_var is PackedInt32Array) or not (weights_var is PackedFloat32Array):
-			dst.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			dst.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, compress_flags)
 			var mat_raw: Material = src.surface_get_material(surf)
 			if mat_raw:
 				dst.surface_set_material(dst.get_surface_count() - 1, mat_raw)
@@ -60,11 +69,20 @@ static func ensure_hand_grip_blendshapes(skel: Skeleton3D, body_mesh_inst: MeshI
 		var bones: PackedInt32Array = bones_var
 		var weights: PackedFloat32Array = weights_var
 		var stride: int = 4 if bones.size() == verts.size() * 4 else 8
-		var verts_r := verts.duplicate()
-		var verts_l := verts.duplicate()
-		var norms_r := norms.duplicate()
-		var norms_l := norms.duplicate()
+		var verts_r := PackedVector3Array()
+		verts_r.resize(verts.size())
+		verts_r.fill(Vector3.ZERO)
+		var verts_l := PackedVector3Array()
+		verts_l.resize(verts.size())
+		verts_l.fill(Vector3.ZERO)
 		var has_norms: bool = norms.size() == verts.size()
+		var norms_r := PackedVector3Array()
+		var norms_l := PackedVector3Array()
+		if has_norms:
+			norms_r.resize(verts.size())
+			norms_r.fill(Vector3.ZERO)
+			norms_l.resize(verts.size())
+			norms_l.fill(Vector3.ZERO)
 
 		for vi: int in range(verts.size()):
 			var w_r: float = 0.0
@@ -81,16 +99,16 @@ static func ensure_hand_grip_blendshapes(skel: Skeleton3D, body_mesh_inst: MeshI
 			if w_r > 0.35:
 				var def_r: Dictionary = _deform_hand_vertex(v_base, n_base, hr_g, hr_inv, true, w_r)
 				if bool(def_r.get("changed", false)):
-					verts_r[vi] = def_r["v"]
+					verts_r[vi] = (def_r["v"] as Vector3) - v_base
 					if has_norms:
-						norms_r[vi] = def_r["n"]
+						norms_r[vi] = (def_r["n"] as Vector3) - n_base
 					moved_any = true
 			if w_l > 0.35:
 				var def_l: Dictionary = _deform_hand_vertex(v_base, n_base, hl_g, hl_inv, false, w_l)
 				if bool(def_l.get("changed", false)):
-					verts_l[vi] = def_l["v"]
+					verts_l[vi] = (def_l["v"] as Vector3) - v_base
 					if has_norms:
-						norms_l[vi] = def_l["n"]
+						norms_l[vi] = (def_l["n"] as Vector3) - n_base
 					moved_any = true
 
 		var bs_r := []
@@ -98,14 +116,24 @@ static func ensure_hand_grip_blendshapes(skel: Skeleton3D, body_mesh_inst: MeshI
 		bs_r[Mesh.ARRAY_VERTEX] = verts_r
 		if has_norms:
 			bs_r[Mesh.ARRAY_NORMAL] = norms_r
+		if has_tangents:
+			var tan_r := PackedFloat32Array()
+			tan_r.resize(verts.size() * 4)
+			tan_r.fill(0.0)
+			bs_r[Mesh.ARRAY_TANGENT] = tan_r
 
 		var bs_l := []
 		bs_l.resize(Mesh.ARRAY_MAX)
 		bs_l[Mesh.ARRAY_VERTEX] = verts_l
 		if has_norms:
 			bs_l[Mesh.ARRAY_NORMAL] = norms_l
+		if has_tangents:
+			var tan_l := PackedFloat32Array()
+			tan_l.resize(verts.size() * 4)
+			tan_l.fill(0.0)
+			bs_l[Mesh.ARRAY_TANGENT] = tan_l
 
-		dst.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [bs_r, bs_l])
+		dst.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [bs_r, bs_l], {}, compress_flags)
 		var mat: Material = src.surface_get_material(surf)
 		if mat:
 			dst.surface_set_material(dst.get_surface_count() - 1, mat)
@@ -114,6 +142,11 @@ static func ensure_hand_grip_blendshapes(skel: Skeleton3D, body_mesh_inst: MeshI
 		return result
 
 	body_mesh_inst.mesh = dst
+	if saved_skin != null:
+		body_mesh_inst.skin = saved_skin
+	for surf_ov: int in range(mini(saved_overrides.size(), dst.get_surface_count())):
+		if saved_overrides[surf_ov] != null:
+			body_mesh_inst.set_surface_override_material(surf_ov, saved_overrides[surf_ov])
 	result["right_idx"] = body_mesh_inst.find_blend_shape_by_name(BLEND_SHAPE_RIGHT)
 	result["left_idx"] = body_mesh_inst.find_blend_shape_by_name(BLEND_SHAPE_LEFT)
 	return result
@@ -144,41 +177,47 @@ static func _deform_hand_vertex(v: Vector3, n: Vector3, h_g: Transform3D, h_inv:
 
 	# Hand.R: palm faces -X, +Y along fingers, +Z toward thumb. +Z rot curls +Y -> -X.
 	# Hand.L: palm faces +X, +Y along fingers, +Z toward thumb. -Z rot curls +Y -> +X.
+	const AXIS_Z := Vector3(0.0, 0.0, 1.0)
 	var palm_sign: float = -1.0 if is_right else 1.0
 	var curl_sign: float = 1.0 if is_right else -1.0
-	var changed: bool = false
 
-	if vl.z > 0.036 and vl.y > 0.026 and vl.y < 0.098:
-		var t_amt: float = clampf((vl.z - 0.036) / 0.042, 0.0, 1.0) * w_clamped
-		var pivot := Vector3(palm_sign * 0.012, 0.046, 0.036)
-		var rel: Vector3 = vl - pivot
-		# Curl thumb inward toward palm (palm_sign * X) and gently across fingers
-		var yaw_thumb := Basis(Vector3.UP, palm_sign * deg_to_rad(58.0) * t_amt)
-		var roll_thumb := Basis(Vector3.FORWARD, curl_sign * deg_to_rad(24.0) * t_amt)
-		var b_thumb: Basis = roll_thumb * yaw_thumb
-		vl = pivot + b_thumb * rel + Vector3(palm_sign * 0.014 * t_amt, 0.008 * t_amt, -0.010 * t_amt)
-		nl = (b_thumb * nl).normalized()
-		changed = true
-	elif vl.y > 0.076 and vl.z <= 0.042:
-		# Four fingers: curl inward around knuckles (Y=0.076) and middle joints (Y=0.105)
-		var knuckle_y: float = 0.076
-		var mcp_t: float = clampf((vl.y - knuckle_y) / 0.030, 0.0, 1.0)
-		var pip_t: float = clampf((vl.y - 0.104) / 0.040, 0.0, 1.0)
-		# Stagger slightly toward pinky (-Z) for a natural grip
-		var pinky_stagger: float = clampf((0.035 - vl.z) / 0.070, 0.0, 1.0) * 0.14
-		var a1: float = deg_to_rad(68.0) * (1.0 + pinky_stagger) * mcp_t * w_clamped
-		var p1 := Vector3(palm_sign * 0.016, knuckle_y, vl.z)
-		var b1 := Basis(Vector3.FORWARD, curl_sign * a1)
-		vl = p1 + b1 * (vl - p1)
-		nl = (b1 * nl).normalized()
-		if pip_t > 0.0:
-			var a2: float = deg_to_rad(58.0) * (1.0 + pinky_stagger) * pip_t * w_clamped
-			var p2: Vector3 = p1 + b1 * Vector3(0.0, 0.028, 0.0)
-			var b2 := Basis(Vector3.FORWARD, curl_sign * a2)
-			vl = p2 + b2 * (vl - p2)
-			nl = (b2 * nl).normalized()
-		changed = true
-
-	if not changed:
+	var thumb_blend: float = smoothstep(0.028, 0.052, vl.z) * smoothstep(0.012, 0.032, vl.y) * (1.0 - smoothstep(0.084, 0.104, vl.y))
+	var finger_blend: float = (1.0 - smoothstep(0.034, 0.048, vl.z)) * smoothstep(0.062, 0.082, vl.y)
+	if thumb_blend <= 0.0001 and finger_blend <= 0.0001:
 		return {"changed": false}
-	return {"changed": true, "v": h_g * vl, "n": (h_g.basis * nl).normalized()}
+
+	var vl_out: Vector3 = vl
+	var nl_out: Vector3 = nl
+
+	if thumb_blend > 0.0001:
+		var t_amt: float = clampf((vl.z - 0.028) / 0.048, 0.0, 1.0) * w_clamped
+		var pivot := Vector3(palm_sign * 0.010, 0.036, 0.032)
+		var rel: Vector3 = vl - pivot
+		var yaw_thumb := Basis(Vector3.UP, palm_sign * deg_to_rad(52.0) * t_amt)
+		var roll_thumb := Basis(AXIS_Z, curl_sign * deg_to_rad(22.0) * t_amt)
+		var b_thumb: Basis = roll_thumb * yaw_thumb
+		var v_thumb: Vector3 = pivot + b_thumb * rel + Vector3(palm_sign * 0.012 * t_amt, 0.008 * t_amt, -0.010 * t_amt)
+		var n_thumb: Vector3 = (b_thumb * nl).normalized()
+		vl_out += (v_thumb - vl) * thumb_blend
+		nl_out = nl_out.lerp(n_thumb, thumb_blend * w_clamped).normalized()
+
+	if finger_blend > 0.0001:
+		var knuckle_y: float = 0.068
+		var mcp_t: float = smoothstep(0.064, 0.094, vl.y)
+		var pip_t: float = smoothstep(0.092, 0.124, vl.y)
+		var pinky_stagger: float = clampf((0.035 - vl.z) / 0.070, 0.0, 1.0) * 0.10
+		var a1: float = deg_to_rad(58.0) * (1.0 + pinky_stagger) * mcp_t * w_clamped
+		var p1 := Vector3(palm_sign * 0.012, knuckle_y, vl.z)
+		var b1 := Basis(AXIS_Z, curl_sign * a1)
+		var v_finger: Vector3 = p1 + b1 * (vl - p1)
+		var n_finger: Vector3 = (b1 * nl).normalized()
+		if pip_t > 0.0:
+			var a2: float = deg_to_rad(54.0) * (1.0 + pinky_stagger) * pip_t * w_clamped
+			var p2: Vector3 = p1 + b1 * Vector3(0.0, 0.026, 0.0)
+			var b2 := Basis(AXIS_Z, curl_sign * a2)
+			v_finger = p2 + b2 * (v_finger - p2)
+			n_finger = (b2 * n_finger).normalized()
+		vl_out += (v_finger - vl) * finger_blend
+		nl_out = nl_out.lerp(n_finger, finger_blend * w_clamped).normalized()
+
+	return {"changed": true, "v": h_g * vl_out, "n": (h_g.basis * nl_out).normalized()}

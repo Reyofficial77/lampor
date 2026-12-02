@@ -416,6 +416,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 1. Flashlight
 	var torch_root := Node3D.new()
 	torch_root.name = "Prop_flashlight"
+	torch_root.position = Vector3(0.0, 0.068, -0.036)
+	torch_root.rotation_degrees = Vector3(0.0, 0.0, 54.0)
 	hand_prop_pivot.add_child(torch_root)
 	hand_item_props["flashlight"] = torch_root
 	var body_metal_mat: StandardMaterial3D = _make_suit_mat(Color(0.14, 0.15, 0.17), 0.35, 0.7)
@@ -424,14 +426,14 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	lens_mat.emission_enabled = flashlight_on
 	lens_mat.emission = Color(1.0, 0.94, 0.75)
 	lens_mat.emission_energy_multiplier = 1.6 if flashlight_on else 0.0
-	_attach_suit_cyl(torch_root, "HandheldFlashlightBody", 0.019, 0.015, 0.150, Vector3(0.0, 0.095, -0.036), body_metal_mat)
-	handheld_flashlight_lens = _attach_suit_cyl(torch_root, "HandheldFlashlightLens", 0.021, 0.020, 0.012, Vector3(0.0, 0.174, -0.036), lens_mat)
+	_attach_suit_cyl(torch_root, "HandheldFlashlightBody", 0.019, 0.015, 0.150, Vector3(0.0, 0.020, 0.0), body_metal_mat)
+	handheld_flashlight_lens = _attach_suit_cyl(torch_root, "HandheldFlashlightLens", 0.021, 0.020, 0.012, Vector3(0.0, 0.099, 0.0), lens_mat)
 
 	# 2. Jamu
 	var jamu_root := Node3D.new()
 	jamu_root.name = "Prop_jamu"
-	jamu_root.rotation_degrees = Vector3(-18.0, 0.0, -10.0)
-	jamu_root.position = Vector3(0.004, 0.088, -0.036)
+	jamu_root.rotation_degrees = Vector3(0.0, 0.0, 82.0)
+	jamu_root.position = Vector3(0.0, 0.072, -0.038)
 	hand_prop_pivot.add_child(jamu_root)
 	hand_item_props["jamu"] = jamu_root
 	_attach_suit_cyl(jamu_root, "JamuGlass", 0.016, 0.022, 0.105, Vector3.ZERO, _make_suit_mat(Color(0.2, 0.65, 0.28), 0.25, 0.1, 0.06))
@@ -440,8 +442,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 3. Minyak Tanah
 	var minyak_root := Node3D.new()
 	minyak_root.name = "Prop_minyak_tanah"
-	minyak_root.rotation_degrees = Vector3(-16.0, 0.0, -8.0)
-	minyak_root.position = Vector3(0.004, 0.086, -0.042)
+	minyak_root.rotation_degrees = Vector3(0.0, 0.0, 82.0)
+	minyak_root.position = Vector3(0.0, 0.074, -0.044)
 	hand_prop_pivot.add_child(minyak_root)
 	hand_item_props["minyak_tanah"] = minyak_root
 	_attach_suit_box(minyak_root, "CanBody", Vector3(0.056, 0.088, 0.042), Vector3.ZERO, _make_suit_mat(Color(0.28, 0.24, 0.20), 0.5, 0.55))
@@ -451,7 +453,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 4. Papan Paku
 	var papan_root := Node3D.new()
 	papan_root.name = "Prop_papan_paku"
-	papan_root.position = Vector3(0.0, 0.095, -0.032)
+	papan_root.rotation_degrees = Vector3(0.0, 0.0, 85.0)
+	papan_root.position = Vector3(0.0, 0.072, -0.034)
 	hand_prop_pivot.add_child(papan_root)
 	hand_item_props["papan_paku"] = papan_root
 	var wood_mat: StandardMaterial3D = _make_suit_mat(Color(0.45, 0.28, 0.14), 0.88, 0.0, 0.05)
@@ -463,8 +466,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 5. Baterai
 	var bat_root := Node3D.new()
 	bat_root.name = "Prop_baterai"
-	bat_root.rotation_degrees = Vector3(-18.0, 0.0, -10.0)
-	bat_root.position = Vector3(0.0, 0.084, -0.036)
+	bat_root.rotation_degrees = Vector3(0.0, 0.0, 84.0)
+	bat_root.position = Vector3(0.0, 0.072, -0.034)
 	hand_prop_pivot.add_child(bat_root)
 	hand_item_props["baterai"] = bat_root
 	_attach_suit_cyl(bat_root, "BatBody", 0.016, 0.016, 0.068, Vector3.ZERO, _make_suit_mat(Color(0.14, 0.14, 0.16), 0.4, 0.65))
@@ -473,8 +476,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 6. Energy Drink
 	var drink_root := Node3D.new()
 	drink_root.name = "Prop_energy_drink"
-	drink_root.rotation_degrees = Vector3(-18.0, 0.0, -8.0)
-	drink_root.position = Vector3(0.0, 0.086, -0.038)
+	drink_root.rotation_degrees = Vector3(0.0, 0.0, 82.0)
+	drink_root.position = Vector3(0.0, 0.072, -0.040)
 	hand_prop_pivot.add_child(drink_root)
 	hand_item_props["energy_drink"] = drink_root
 	var drink_blue: StandardMaterial3D = _make_suit_mat(Color(0.08, 0.44, 0.92), 0.24, 0.85, 0.08)
@@ -487,8 +490,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	# 7. Kentongan
 	var pemukul_root := Node3D.new()
 	pemukul_root.name = "Prop_kentongan_pemukul"
-	pemukul_root.position = Vector3(0.0, 0.092, -0.034)
-	pemukul_root.rotation_degrees = Vector3(-38.0, 0.0, 24.0)
+	pemukul_root.position = Vector3(0.0, 0.072, -0.034)
+	pemukul_root.rotation_degrees = Vector3(0.0, 0.0, 86.0)
 	hand_prop_pivot.add_child(pemukul_root)
 	hand_item_props["kentongan"] = pemukul_root
 	_attach_suit_cyl(pemukul_root, "BeaterShaft", 0.011, 0.010, 0.22, Vector3(0.0, 0.06, 0.0), _make_suit_mat(Color(0.45, 0.25, 0.11), 0.76, 0.04, 0.05))
@@ -497,8 +500,8 @@ func _build_hand_item_holder(skel: Skeleton3D) -> void:
 	if left_hand_prop_pivot:
 		var kentongan_root := Node3D.new()
 		kentongan_root.name = "Prop_kentongan_body"
-		kentongan_root.position = Vector3(0.0, 0.088, -0.046)
-		kentongan_root.rotation_degrees = Vector3(-62.0, 12.0, -8.0)
+		kentongan_root.position = Vector3(0.0, 0.076, -0.048)
+		kentongan_root.rotation_degrees = Vector3(0.0, 0.0, -82.0)
 		left_hand_prop_pivot.add_child(kentongan_root)
 		left_hand_item_props["kentongan"] = kentongan_root
 		_attach_suit_cyl(kentongan_root, "Body", 0.044, 0.048, 0.24, Vector3(0.0, 0.04, 0.0), _make_suit_mat(Color(0.60, 0.41, 0.17), 0.75, 0.02, 0.06))
@@ -632,10 +635,10 @@ func _apply_remote_hand_override() -> void:
 		var base_lo_r := Vector3(-18.0, 0.0, -4.0)
 		var base_ha_r := Vector3(0.0, 0.0, 0.0)
 
-		var hold_sh_r := Vector3(-14.0, -6.0, 4.0)
-		var hold_up_r := Vector3(-86.0 - pitch_deg, -56.0, 22.0)
-		var hold_lo_r := Vector3(-22.0, -8.0, 0.0)
-		var hold_ha_r := Vector3(-4.0, 0.0, -8.0)
+		var hold_sh_r := Vector3(-10.0, -6.0, 4.0)
+		var hold_up_r := Vector3(-58.0 - pitch_deg * 0.72, -56.0, 18.0)
+		var hold_lo_r := Vector3(-34.0, -10.0, 0.0)
+		var hold_ha_r := Vector3(-6.0, 10.0, -14.0)
 
 		var target_sh_r: Vector3 = base_sh_r.lerp(hold_sh_r, hb)
 		var target_up_r: Vector3 = base_up_r.lerp(hold_up_r, hb)
@@ -665,9 +668,9 @@ func _apply_remote_hand_override() -> void:
 		var base_lo_l := Vector3(-18.0, 0.0, 4.0)
 		var base_ha_l := Vector3.ZERO
 
-		var kent_sh_l := Vector3(-14.0, 6.0, -4.0)
-		var kent_up_l := Vector3(-86.0 - pitch_deg_l, 54.0, -22.0)
-		var kent_lo_l := Vector3(-22.0, 8.0, 0.0)
+		var kent_sh_l := Vector3(-10.0, 6.0, -4.0)
+		var kent_up_l := Vector3(-60.0 - pitch_deg_l * 0.72, 54.0, -18.0)
+		var kent_lo_l := Vector3(-32.0, 10.0, 0.0)
 		var kent_ha_l := Vector3(-4.0, 0.0, 8.0)
 
 		var target_sh_l: Vector3 = base_sh_l.lerp(kent_sh_l, lb)
